@@ -1,5 +1,5 @@
 import https from 'https';
-import { SriMessage, SriWsEndpointsConfig } from '../types';
+import { SriMessage, SriWsEndpointsConfig } from '../types.js';
 
 export const DEFAULT_SRI_WS_ENDPOINTS: SriWsEndpointsConfig = {
   recepcionPruebas: 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline?wsdl',
