@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { EmitterConfig, CreditNote, Invoice, Client, Product, CreditNoteDetail, AdicionalInfo, PortalUser } from '../types';
-import { generateClaveAcceso, formatSequential, IVA_TARIFAS, IDENTIFICACIONES } from '../sri/utils';
+import { generateClaveAcceso, generarCodigoNumerico, formatSequential, IVA_TARIFAS, IDENTIFICACIONES } from '../sri/utils';
 import { Plus, Trash2, ArrowLeftRight, HelpCircle, FileText, Sparkles, Search, RefreshCw, Eye, FileCode, CheckCircle2, Clock, AlertCircle, ShoppingBag, User, Receipt } from 'lucide-react';
 import { modalAlert } from '../context/ModalAlertContext';
 import RideViewer from './RideViewer';
@@ -37,7 +37,12 @@ export default function CreditNoteForm({
   const [viewingRideDoc, setViewingRideDoc] = useState<CreditNote | null>(null);
 
   // 1. Header and sequences
-  const [secuencialVal, setSecuencialVal] = useState('000000001');
+  // Código numérico aleatorio de la clave de acceso: uno nuevo por cada secuencial
+  const [codigoNumerico, setCodigoNumerico] = useState(() => generarCodigoNumerico());
+  useEffect(() => {
+    setCodigoNumerico(generarCodigoNumerico());
+  }, [secuencialVal]);
+  
   const [fechaEmision, setFechaEmision] = useState(() => {
     const today = new Date();
     const year = today.getFullYear();
@@ -256,7 +261,8 @@ export default function CreditNoteForm({
       ambiente: config.ambiente,
       establecimiento: config.codEstablecimiento,
       puntoEmision: config.codPuntoEmision,
-      secuencial: secuencialVal
+      secuencial: secuencialVal,
+      codigoNumerico
     });
   } catch (err: any) {
     claveError = err.message || String(err);
