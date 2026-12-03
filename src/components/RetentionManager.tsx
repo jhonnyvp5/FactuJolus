@@ -11,7 +11,8 @@ import {
   EmpresaTenant 
 } from '../types';
 import { 
-  generateClaveAcceso, 
+  generateClaveAcceso,
+  generarCodigoNumerico,
   formatSequential, 
   IDENTIFICACIONES 
 } from '../sri/utils';
@@ -503,7 +504,7 @@ export default function RetentionManager({
         establecimiento: cleanEstab,
         puntoEmision: cleanPto,
         secuencial: cleanSeq,
-        codigoNumerico: '12345678',
+        codigoNumerico: generarCodigoNumerico(),
         tipoEmision: '1'
       });
 
