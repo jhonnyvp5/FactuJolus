@@ -71,13 +71,11 @@ export default function InvoiceForm({
 
   // 1. Header State
   const [secuencialVal, setSecuencialVal] = useState('000000001');
-  
   // Código numérico aleatorio de la clave de acceso: uno nuevo por cada secuencial
   const [codigoNumerico, setCodigoNumerico] = useState(() => generarCodigoNumerico());
   useEffect(() => {
     setCodigoNumerico(generarCodigoNumerico());
   }, [secuencialVal]);
-  
   const [fechaEmision, setFechaEmision] = useState(() => {
     const today = new Date();
     const year = today.getFullYear();
@@ -387,7 +385,7 @@ export default function InvoiceForm({
 
   const aggregateTotal = subtotal + valorIva;
 
-  // Clave Acceso Generation in Realtime - nueva version
+  // Clave Acceso Generation in Realtime
   let currentClaveAcceso = '';
   let claveError = '';
   try {
@@ -405,7 +403,6 @@ export default function InvoiceForm({
     claveError = err.message || String(err);
   }
 
-  
   // SRI Lookup API handler (Point 3)
   const handleSriLookup = async () => {
     if (!buyerIdent) return;
@@ -699,6 +696,15 @@ export default function InvoiceForm({
           '¡Factura Autorizada por el SRI!',
           `¡Factura #${secuencialVal} FIRMADA, ENVIADA y AUTORIZADA correctamente por el SRI!\nCorreo enviado a: ${finalBuyer.correo || 'cliente'}`
         );
+      } else if (autorizacion.estado === 'PENDIENTE' || autorizacion.estado === 'ERROR_CONEXION') {
+        // Recibida pero aún sin autorizar: NO es un rechazo
+        newInvoice.estado = 'Enviado';
+        newInvoice.mensajesSRI = autorizacion.mensajes;
+        onAddInvoice(newInvoice);
+        setCreatedInvoice(newInvoice);
+        setIsProcessingSri(false);
+        setSriLogs(prev => [...prev, '⏳ RECIBIDA por el SRI, autorización aún en proceso. Use "Re-Consultar" en el Historial.']);
+        modalAlert.warning('Autorización en proceso', 'El SRI recibió la factura pero aún no la autoriza. Use "Re-Consultar" en el Historial en unos minutos.');
       } else {
         newInvoice.estado = 'No Autorizado';
         newInvoice.mensajesSRI = autorizacion.mensajes;

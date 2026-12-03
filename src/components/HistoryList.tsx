@@ -198,6 +198,9 @@ export default function HistoryList({
     setSelectedDiagnosticDoc(null);
 
     try {
+      // Si ya fue RECIBIDA por el SRI (estado 'Enviado'), NO se vuelve a firmar ni enviar:
+      // reenviar la misma clave hace que el SRI la devuelva como ya registrada. Solo se consulta la autorización.
+      if (doc.estado !== 'Enviado') {
       // 1. Generate XML
       const rawXml = isInvoice 
         ? generateInvoiceXml(doc as Invoice, config)
@@ -283,6 +286,8 @@ export default function HistoryList({
         onUpdateCreditNote(doc.id, { estado: 'Enviado' });
       }
 
+      } // fin de firma y envío (se omite si ya estaba 'Enviado')
+
       // 4. Query background authorization status
       const authResult = await apiAuthorizeSri(doc.claveAcceso, config.ambiente, config.isDemoMode);
 
@@ -298,6 +303,18 @@ export default function HistoryList({
       }
 
       const autorizacion = authResult.data;
+
+      // Aún en proceso o sin conexión: NO es un rechazo. Se mantiene 'Enviado' para usar "Re-Consultar".
+      if (autorizacion.estado === 'PENDIENTE' || autorizacion.estado === 'ERROR_CONEXION') {
+        if (isInvoice) {
+          onUpdateInvoice(doc.id, { estado: 'Enviado', mensajesSRI: autorizacion.mensajes });
+        } else {
+          onUpdateCreditNote(doc.id, { estado: 'Enviado', mensajesSRI: autorizacion.mensajes });
+        }
+        modalAlert.warning('Autorización en proceso', 'El SRI recibió el comprobante pero aún no lo autoriza. Use "Re-Consultar" en unos minutos.');
+        return;
+      }
+
       if (autorizacion.estado === 'AUTORIZADO') {
         if (isInvoice) {
           const updatedInv: Invoice = {

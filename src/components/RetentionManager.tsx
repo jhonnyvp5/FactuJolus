@@ -11,7 +11,7 @@ import {
   EmpresaTenant 
 } from '../types';
 import { 
-  generateClaveAcceso,
+  generateClaveAcceso, 
   generarCodigoNumerico,
   formatSequential, 
   IDENTIFICACIONES 

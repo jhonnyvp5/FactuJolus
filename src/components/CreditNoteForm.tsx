@@ -37,12 +37,12 @@ export default function CreditNoteForm({
   const [viewingRideDoc, setViewingRideDoc] = useState<CreditNote | null>(null);
 
   // 1. Header and sequences
+  const [secuencialVal, setSecuencialVal] = useState('000000001');
   // Código numérico aleatorio de la clave de acceso: uno nuevo por cada secuencial
   const [codigoNumerico, setCodigoNumerico] = useState(() => generarCodigoNumerico());
   useEffect(() => {
     setCodigoNumerico(generarCodigoNumerico());
   }, [secuencialVal]);
-  
   const [fechaEmision, setFechaEmision] = useState(() => {
     const today = new Date();
     const year = today.getFullYear();
