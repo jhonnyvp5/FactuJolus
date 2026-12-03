@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { EmitterConfig, Invoice, Client, Product, InvoiceDetail, AdicionalInfo } from '../types';
-import { generateClaveAcceso, formatSequential, METODOS_PAGO, IVA_TARIFAS, IDENTIFICACIONES } from '../sri/utils';
+import { generateClaveAcceso, generarCodigoNumerico, formatSequential, METODOS_PAGO, IVA_TARIFAS, IDENTIFICACIONES } from '../sri/utils';
 import { 
   Plus, 
   Trash2, 
@@ -71,6 +71,13 @@ export default function InvoiceForm({
 
   // 1. Header State
   const [secuencialVal, setSecuencialVal] = useState('000000001');
+  
+  // Código numérico aleatorio de la clave de acceso: uno nuevo por cada secuencial
+  const [codigoNumerico, setCodigoNumerico] = useState(() => generarCodigoNumerico());
+  useEffect(() => {
+    setCodigoNumerico(generarCodigoNumerico());
+  }, [secuencialVal]);
+  
   const [fechaEmision, setFechaEmision] = useState(() => {
     const today = new Date();
     const year = today.getFullYear();
@@ -380,7 +387,7 @@ export default function InvoiceForm({
 
   const aggregateTotal = subtotal + valorIva;
 
-  // Clave Acceso Generation in Realtime
+  // Clave Acceso Generation in Realtime - nueva version
   let currentClaveAcceso = '';
   let claveError = '';
   try {
@@ -391,12 +398,14 @@ export default function InvoiceForm({
       ambiente: config.ambiente,
       establecimiento: config.codEstablecimiento,
       puntoEmision: config.codPuntoEmision,
-      secuencial: secuencialVal
+      secuencial: secuencialVal,
+      codigoNumerico
     });
   } catch (err: any) {
     claveError = err.message || String(err);
   }
 
+  
   // SRI Lookup API handler (Point 3)
   const handleSriLookup = async () => {
     if (!buyerIdent) return;
