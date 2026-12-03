@@ -234,7 +234,7 @@ export interface AutorizacionResponse {
  * Extracts string content inside a specific XML tag using regex
  */
 function extractTagContent(xml: string, tagName: string): string {
-  const regex = new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)<\/${tagName}>`, 'i');
+  const regex = new RegExp(`<(?:[\\w-]+:)?${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\/(?:[\\w-]+:)?${tagName}>`, 'i');
   const match = xml.match(regex);
   return match ? match[1].trim() : '';
 }
@@ -391,10 +391,15 @@ export async function consultarAutorizacionSri(
 </soapenv:Envelope>`;
 
   try {
-    const xmlText = await soapRequest(url, soapEnvelope);
-    
-    // Look for the first <autorizacion> block
-    const autorizacionNode = extractTagContent(xmlText, 'autorizacion');
+    // El SRI procesa en lote: la autorización puede tardar unos segundos después de RECIBIDA.
+    // Se consulta hasta 5 veces, esperando 3 s entre intentos.
+    let autorizacionNode = '';
+    for (let intento = 1; intento <= 5; intento++) {
+      const xmlText = await soapRequest(url, soapEnvelope);
+      autorizacionNode = extractTagContent(xmlText, 'autorizacion');
+      if (autorizacionNode) break;
+      if (intento < 5) await new Promise(resolve => setTimeout(resolve, 3000));
+    }
     if (!autorizacionNode) {
       // If there are no authorizations yet, the invoice is probably still in queue
       return {
