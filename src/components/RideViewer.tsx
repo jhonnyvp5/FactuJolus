@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Invoice, CreditNote, EmitterConfig } from '../types';
+import { construirInfoAdicional } from '../sri/utils';
 import { Printer, Download, X, CheckSquare, Palette, Check, FileText, History, Plus, ArrowLeftRight, Package, User, Settings, Info, CreditCard } from 'lucide-react';
 import { modalAlert } from '../context/ModalAlertContext';
 
@@ -186,27 +187,15 @@ ${estilos}
     // 1. Gather all fields
     const fields: { label: string; value: string }[] = [];
     
-    // Check if we have standard descripcion in infoAdicional
-    const hasCustomDesc = document.infoAdicional && document.infoAdicional.some(
-      info => info.nombre.toLowerCase().replace(/í/g, 'i').replace(/ó/g, 'o') === 'descripcion'
-    );
-    
-    // Add default description if not custom
-    if (!hasCustomDesc) {
-      fields.push({ label: 'Descripción', value: `EVENTO ${formatDate(document.fechaEmision)}` });
-    }
-    
-    if (document.infoAdicional && document.infoAdicional.length > 0) {
-      document.infoAdicional.forEach(info => {
-        fields.push({
-          label: info.nombre.charAt(0).toUpperCase() + info.nombre.slice(1),
-          value: info.valor
-        });
+    // Solo lo que realmente va en el XML enviado al SRI (incluye el RUC del proveedor del sistema)
+    construirInfoAdicional(document.infoAdicional, config).forEach(info => {
+      fields.push({
+        label: info.nombre.charAt(0).toUpperCase() + info.nombre.slice(1),
+        value: info.valor
       });
-    } else {
-      fields.push({ label: 'Establecimiento', value: 'MATRIZ QUITO' });
-      fields.push({ label: 'Operador', value: document.creadorNombre || 'ADMINISTRADOR' });
-    }
+    });
+
+    if (fields.length === 0) return null;
 
     if (themeType === 'classic') {
       return (

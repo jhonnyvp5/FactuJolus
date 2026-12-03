@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PortalUser, EmitterConfig, RegimenTributario } from '../types';
-import { validateRuc, REGIMENES } from '../sri/utils';
+import { validateRuc, REGIMENES, NOMBRE_CAMPO_PROVEEDOR_DEFECTO } from '../sri/utils';
 import { apiCheckSignature, apiTestSmtp } from '../lib/apiClient';
 import { 
   CheckCircle2, 
@@ -66,6 +66,8 @@ export default function SettingsForm({ config, onSave, currentUser }: SettingsFo
   const [obligadoContabilidad, setObligadoContabilidad] = useState(config.obligadoContabilidad ?? true);
   const [contribuyenteEspecial, setContribuyenteEspecial] = useState(config.contribuyenteEspecial || '');
   const [agenteRetencion, setAgenteRetencion] = useState(config.agenteRetencion || '');
+  const [proveedorRuc, setProveedorRuc] = useState(config.proveedorRuc || '');
+  const [proveedorCampoNombre, setProveedorCampoNombre] = useState(config.proveedorCampoNombre || '');
   const [regimen, setRegimen] = useState<RegimenTributario>(config.regimen || '');
   const [ambiente, setAmbiente] = useState<'1' | '2'>(config.ambiente || '1');
   const [isDemoMode, setIsDemoMode] = useState(config.isDemoMode ?? true);
@@ -134,6 +136,8 @@ export default function SettingsForm({ config, onSave, currentUser }: SettingsFo
       setObligadoContabilidad(config.obligadoContabilidad ?? true);
       setContribuyenteEspecial(config.contribuyenteEspecial || '');
       setAgenteRetencion(config.agenteRetencion || '');
+      setProveedorRuc(config.proveedorRuc || '');
+      setProveedorCampoNombre(config.proveedorCampoNombre || '');
       setRegimen(config.regimen || '');
       setAmbiente(config.ambiente || '1');
       setIsDemoMode(config.isDemoMode ?? true);
@@ -282,6 +286,11 @@ export default function SettingsForm({ config, onSave, currentUser }: SettingsFo
       modalAlert.warning('Validación de RUC', '¡El número de RUC no parece válido para el algoritmo oficial de Ecuador!');
     }
 
+    if (proveedorRuc.trim() && !/^\d{13}$/.test(proveedorRuc.trim())) {
+      modalAlert.warning('RUC del Proveedor', 'El RUC del proveedor del sistema debe tener 13 dígitos. Déjelo vacío para usar el RUC del emisor.');
+      return;
+    }
+
     setIsSaving(true);
     setSaveMessage('Guardando y aplicando los nuevos parámetros de configuración en la base de datos...');
 
@@ -296,6 +305,8 @@ export default function SettingsForm({ config, onSave, currentUser }: SettingsFo
       obligadoContabilidad,
       contribuyenteEspecial: contribuyenteEspecial ? contribuyenteEspecial.trim() : '',
       agenteRetencion: agenteRetencion ? agenteRetencion.trim() : '',
+      proveedorRuc: proveedorRuc.trim(),
+      proveedorCampoNombre: proveedorCampoNombre.trim(),
       regimen,
       ambiente,
       isDemoMode,
@@ -700,6 +711,44 @@ export default function SettingsForm({ config, onSave, currentUser }: SettingsFo
               placeholder="Ej. NO. NAC-DNCR-ASC20-00000001"
               className="w-full px-4 py-2 border border-gray-200 dark:border-zinc-700 rounded-xl bg-gray-50 dark:bg-zinc-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm uppercase disabled:opacity-75 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-zinc-800/70"
             />
+          </div>
+        </div>
+
+        {/* PROVEEDOR DEL SISTEMA DE FACTURACIÓN (Res. NAC-DGERCGC26-00000027) */}
+        <div className="pt-4 border-t border-gray-100 dark:border-zinc-800 space-y-3">
+          <div>
+            <h4 className="text-sm font-semibold text-gray-800 dark:text-zinc-200">Proveedor del Sistema de Facturación</h4>
+            <p className="text-xs text-gray-500 dark:text-zinc-400 mt-0.5">
+              Se incluye en la Información Adicional de cada comprobante (XML y RIDE). Si el sistema es de desarrollo propio, deje el RUC vacío y se usará el RUC del emisor.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-400 mb-1">RUC del Proveedor (opcional)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={13}
+                disabled={!isEditingForm}
+                value={proveedorRuc}
+                onChange={(e) => setProveedorRuc(e.target.value.replace(/\D/g, '').substring(0, 13))}
+                placeholder={ruc ? `Vacío = RUC del emisor (${ruc})` : 'Vacío = RUC del emisor'}
+                className="w-full px-4 py-2 border border-gray-200 dark:border-zinc-700 rounded-xl bg-gray-50 dark:bg-zinc-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-75 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-zinc-800/70"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-400 mb-1">Nombre del Campo Adicional</label>
+              <input
+                type="text"
+                maxLength={300}
+                disabled={!isEditingForm}
+                value={proveedorCampoNombre}
+                onChange={(e) => setProveedorCampoNombre(e.target.value)}
+                placeholder={`Vacío = "${NOMBRE_CAMPO_PROVEEDOR_DEFECTO}"`}
+                className="w-full px-4 py-2 border border-gray-200 dark:border-zinc-700 rounded-xl bg-gray-50 dark:bg-zinc-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-75 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-zinc-800/70"
+              />
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Verifique el nombre exacto en la Ficha Técnica vigente del SRI.</p>
+            </div>
           </div>
         </div>
 
