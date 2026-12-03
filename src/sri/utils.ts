@@ -2,6 +2,38 @@
  * SRI Utility functions for Ecuador Electronic Invoicing
  */
 
+import type { AdicionalInfo, EmitterConfig } from '../types';
+
+// Nombre por defecto del campo adicional del proveedor. VERIFICAR contra la Ficha Técnica vigente del SRI;
+// se puede cambiar desde Configuración sin tocar el código.
+export const NOMBRE_CAMPO_PROVEEDOR_DEFECTO = 'RUC Proveedor';
+
+/** RUC que se reporta como proveedor del sistema: el configurado o, si no hay, el del propio emisor. */
+export function obtenerRucProveedor(config: Partial<EmitterConfig>): string {
+  return (config.proveedorRuc || '').trim() || (config.ruc || '').trim();
+}
+
+/**
+ * Información adicional definitiva del comprobante: la ingresada por el usuario (sin vacíos)
+ * + el campo obligatorio del RUC del proveedor. Se usa igual en el XML y en el RIDE para que coincidan.
+ */
+export function construirInfoAdicional(
+  infoAdicional: AdicionalInfo[] | undefined,
+  config: Partial<EmitterConfig>
+): AdicionalInfo[] {
+  const nombreCampo = (config.proveedorCampoNombre || '').trim() || NOMBRE_CAMPO_PROVEEDOR_DEFECTO;
+  const normalizar = (t: string) => t.trim().toLowerCase();
+  const campos = (infoAdicional || []).filter(
+    i => i && i.nombre && i.nombre.trim() && i.valor && String(i.valor).trim() &&
+      normalizar(i.nombre) !== normalizar(nombreCampo) // evita duplicarlo si ya venía guardado
+  );
+  const rucProveedor = obtenerRucProveedor(config);
+  if (rucProveedor) {
+    campos.push({ id: 'ruc-proveedor', nombre: nombreCampo, valor: rucProveedor });
+  }
+  return campos;
+}
+
 // Format sequential number to 9 digits with padding
 export function formatSequential(num: number | string): string {
   const str = String(num).trim();

@@ -1,3 +1,4 @@
+import { construirInfoAdicional } from './utils.js';
 import { EmitterConfig, Invoice, CreditNote, InvoiceDetail, CreditNoteDetail, Retention } from '../types';
 
 // Helper to escape XML special characters
@@ -147,9 +148,10 @@ export function generateInvoiceXml(invoice: Invoice, config: EmitterConfig): str
 
   // Additional info xml
   let additionalInfoXml = '';
-  if (invoice.infoAdicional && invoice.infoAdicional.length > 0) {
+  const camposAdicionales = construirInfoAdicional(invoice.infoAdicional, config);
+  if (camposAdicionales.length > 0) {
     additionalInfoXml = `
-    <infoAdicional>${invoice.infoAdicional.map(info => `
+    <infoAdicional>${camposAdicionales.map(info => `
       <campoAdicional nombre="${escapeXml(info.nombre)}">${escapeXml(info.valor)}</campoAdicional>`).join('')}
     </infoAdicional>`;
   }
@@ -312,9 +314,10 @@ export function generateCreditNoteXml(creditNote: CreditNote, config: EmitterCon
 
   // Additional info xml
   let additionalInfoXml = '';
-  if (creditNote.infoAdicional && creditNote.infoAdicional.length > 0) {
+  const camposAdicionales = construirInfoAdicional(creditNote.infoAdicional, config);
+  if (camposAdicionales.length > 0) {
     additionalInfoXml = `
-    <infoAdicional>${creditNote.infoAdicional.map(info => `
+    <infoAdicional>${camposAdicionales.map(info => `
       <campoAdicional nombre="${escapeXml(info.nombre)}">${escapeXml(info.valor)}</campoAdicional>`).join('')}
     </infoAdicional>`;
   }
@@ -408,9 +411,10 @@ export function generateRetentionXml(retention: Retention, config: EmitterConfig
 
   // Additional info
   let additionalInfoXml = '';
-  if (retention.infoAdicional && retention.infoAdicional.length > 0) {
+  const camposAdicionales = construirInfoAdicional(retention.infoAdicional, config);
+  if (camposAdicionales.length > 0) {
     additionalInfoXml = `
-  <infoAdicional>${retention.infoAdicional.map(info => `
+  <infoAdicional>${camposAdicionales.map(info => `
     <campoAdicional nombre="${escapeXml(info.nombre)}">${escapeXml(info.valor)}</campoAdicional>`).join('')}
   </infoAdicional>`;
   }

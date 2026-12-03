@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { Invoice, EmitterConfig, Retention } from '../types.js';
+import { construirInfoAdicional } from './utils.js';
 
 export function generateInvoicePdfBuffer(invoice: Invoice, config: EmitterConfig): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -110,8 +111,8 @@ export function generateInvoicePdfBuffer(invoice: Invoice, config: EmitterConfig
       doc.text(`Forma de Pago: Sin utilización del sistema financiero (01)`, 38, infoY);
       infoY += 12;
 
-      if (invoice.infoAdicional && invoice.infoAdicional.length > 0) {
-        invoice.infoAdicional.forEach(info => {
+      {
+        construirInfoAdicional(invoice.infoAdicional, config).forEach(info => {
           if (info.nombre && info.valor) {
             doc.text(`${info.nombre}: ${info.valor}`, 38, infoY, { width: 280, height: 10, ellipsis: true });
             infoY += 12;
@@ -258,8 +259,8 @@ export function generateRetentionPdfBuffer(retention: Retention, config: Emitter
       doc.text(`Teléfono: ${retention.proveedor?.telefono || 'N/A'}`, 38, infoY);
       infoY += 12;
 
-      if (retention.infoAdicional && retention.infoAdicional.length > 0) {
-        retention.infoAdicional.forEach(info => {
+      {
+        construirInfoAdicional(retention.infoAdicional, config).forEach(info => {
           if (info.nombre && info.valor) {
             doc.text(`${info.nombre}: ${info.valor}`, 38, infoY, { width: 280, height: 10, ellipsis: true });
             infoY += 12;
