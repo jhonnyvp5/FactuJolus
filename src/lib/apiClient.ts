@@ -37,6 +37,13 @@ export async function safeFetchJson<T = any>(url: string, options?: RequestInit)
   }
 }
 
+function describirFalloServidor(res: { status: number; isHtml?: boolean; rawText?: string; data?: any }): string {
+  if (res.status === 0) return `No se pudo contactar el servidor propio (/api): ${res.rawText || 'sin respuesta'}`;
+  if (res.status === 504) return 'El servidor propio (/api) superó su tiempo máximo esperando al SRI (HTTP 504).';
+  if (res.data?.message) return `Servidor propio (/api) respondió HTTP ${res.status}: ${res.data.message}`;
+  return `Servidor propio (/api) respondió HTTP ${res.status}${res.isHtml ? ' (página HTML, la ruta /api no está desplegada o falló)' : ''}.`;
+}
+
 /**
  * Sign XML: Tries server endpoint first. If missing/404/HTML (e.g. on Vercel), executes client-side fallback.
  */
@@ -86,7 +93,23 @@ export async function apiSendSri(
     return serverRes.data;
   }
 
-  // Fallback to client-side SOAP request or mock response in demo
+  // En producción/pruebas reales NO se llama al SRI desde el navegador (CORS lo bloquea siempre)
+  // ni se simula una recepción: se devuelve el error real del servidor.
+  if (!isDemo) {
+    return {
+      status: 'success',
+      data: {
+        estado: 'ERROR_CONEXION',
+        mensajes: [{
+          mensaje: 'No se pudo enviar el comprobante al SRI',
+          informacionAdicional: describirFalloServidor(serverRes),
+          tipo: 'ERROR'
+        }]
+      }
+    };
+  }
+
+  // Modo demo: respuesta simulada
   try {
     const envVal: '1' | '2' = ambiente === '2' ? '2' : '1';
     const data = await enviarComprobanteSri(signedXml, claveAcceso, envVal, isDemo, endpoints);
@@ -123,7 +146,22 @@ export async function apiAuthorizeSri(
     return serverRes.data;
   }
 
-  // Fallback to client-side SOAP query or mock authorization in demo
+  // En producción/pruebas reales NO se consulta desde el navegador ni se simula una autorización.
+  if (!isDemo) {
+    return {
+      status: 'success',
+      data: {
+        estado: 'ERROR_CONEXION',
+        mensajes: [{
+          mensaje: 'No se pudo consultar la autorización en el SRI',
+          informacionAdicional: describirFalloServidor(serverRes),
+          tipo: 'ERROR'
+        }]
+      }
+    };
+  }
+
+  // Modo demo: respuesta simulada
   try {
     const envVal: '1' | '2' = ambiente === '2' ? '2' : '1';
     const data = await consultarAutorizacionSri(claveAcceso, envVal, isDemo, endpoints);
