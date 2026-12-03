@@ -1,0 +1,10 @@
+Archivos completos y actualizados del facturador (13 archivos).
+Incluye todos los cambios: codigo numerico aleatorio, envio SRI sin fallback del navegador,
+imports .js para Vercel y manejo de autorizacion PENDIENTE.
+
+Subir a GitHub (web):
+1. Descomprime este zip en tu PC.
+2. En tu repositorio de GitHub, en la raiz, pulsa "Add file" > "Upload files".
+3. Arrastra las carpetas "src" y "api" y el archivo "vercel.json" (NO este LEEME.txt).
+4. Mensaje del commit: "Fix envio y autorizacion SRI". Pulsa "Commit changes".
+GitHub reemplaza los archivos con la misma ruta; los demas no se tocan.
