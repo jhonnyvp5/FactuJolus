@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
-import { Invoice, EmitterConfig } from '../types';
-import { generateInvoicePdfBuffer } from './pdfGenerator';
+import { Invoice, EmitterConfig } from '../types.js';
+import { generateInvoicePdfBuffer } from './pdfGenerator.js';
 
 export interface SendInvoiceEmailResult {
   status: 'success' | 'error';
