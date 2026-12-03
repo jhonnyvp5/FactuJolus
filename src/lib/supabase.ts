@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS public.emisor_config (
     punto_emision TEXT DEFAULT '001',
     lleva_contabilidad TEXT DEFAULT 'NO',
     contribuyente_especial TEXT DEFAULT '',
+    proveedor_ruc TEXT DEFAULT '',
+    proveedor_campo_nombre TEXT DEFAULT '',
     regimen TEXT DEFAULT 'GENERAL',
     regimen_tributario TEXT DEFAULT 'GENERAL',
     ambiente TEXT DEFAULT '1',
@@ -190,6 +192,8 @@ ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS establecimiento TEXT D
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS punto_emision TEXT DEFAULT '001';
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS lleva_contabilidad TEXT DEFAULT 'NO';
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS contribuyente_especial TEXT DEFAULT '';
+ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS proveedor_ruc TEXT DEFAULT '';
+ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS proveedor_campo_nombre TEXT DEFAULT '';
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS agente_retencion TEXT DEFAULT '';
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS regimen TEXT DEFAULT 'GENERAL';
 ALTER TABLE public.emisor_config ADD COLUMN IF NOT EXISTS regimen_tributario TEXT DEFAULT 'GENERAL';
@@ -461,6 +465,8 @@ ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS ambiente TEX
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS regimen TEXT DEFAULT 'GENERAL';
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS regimen_tributario TEXT DEFAULT 'GENERAL';
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS contribuyente_especial TEXT DEFAULT '';
+ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS proveedor_ruc TEXT DEFAULT '';
+ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS proveedor_campo_nombre TEXT DEFAULT '';
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS usuario_correo TEXT;
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS empresa_ruc VARCHAR(20);
 ALTER TABLE IF EXISTS public.emisor_config ADD COLUMN IF NOT EXISTS empresa_nombre TEXT;
@@ -1007,6 +1013,8 @@ export async function fetchEmitterConfigFromSupabase(ruc?: string, userEmail?: s
       codPuntoEmision: (data.punto_emision || '001').toString().trim().padStart(3, '0'),
       obligadoContabilidad: data.lleva_contabilidad === 'SI' || data.lleva_contabilidad === true,
       contribuyenteEspecial: data.contribuyente_especial || '',
+      proveedorRuc: data.proveedor_ruc || '',
+      proveedorCampoNombre: data.proveedor_campo_nombre || '',
       agenteRetencion: data.agente_retencion || '',
       regimen: data.regimen || data.regimen_tributario || '',
       ambiente: data.ambiente || '',
@@ -1066,6 +1074,8 @@ export async function fetchAllEmitterConfigsFromSupabase(): Promise<Record<strin
           codPuntoEmision: (row.punto_emision || '001').toString().trim().padStart(3, '0'),
           obligadoContabilidad: row.lleva_contabilidad === 'SI' || row.lleva_contabilidad === true,
           contribuyenteEspecial: row.contribuyente_especial || '',
+          proveedorRuc: row.proveedor_ruc || '',
+          proveedorCampoNombre: row.proveedor_campo_nombre || '',
           agenteRetencion: row.agente_retencion || '',
           regimen: row.regimen || row.regimen_tributario || '',
           ambiente: row.ambiente || '',
@@ -1122,6 +1132,8 @@ export async function saveEmitterConfigToSupabase(config: EmitterConfig, userEma
     punto_emision: config.codPuntoEmision || '',
     lleva_contabilidad: config.obligadoContabilidad ? 'SI' : 'NO',
     contribuyente_especial: config.contribuyenteEspecial || '',
+    proveedor_ruc: config.proveedorRuc ? config.proveedorRuc.trim() : '',
+    proveedor_campo_nombre: config.proveedorCampoNombre ? config.proveedorCampoNombre.trim() : '',
     agente_retencion: config.agenteRetencion || '',
     regimen: config.regimen || '',
     regimen_tributario: config.regimen || '',
