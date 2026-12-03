@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import { Invoice, EmitterConfig, Retention } from '../types';
+import { Invoice, EmitterConfig, Retention } from '../types.js';
 
 export function generateInvoicePdfBuffer(invoice: Invoice, config: EmitterConfig): Promise<Buffer> {
   return new Promise((resolve, reject) => {
