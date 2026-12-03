@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer';
 import * as forgeModule from 'node-forge';
 import { signInvoiceXml, signCreditNoteXml } from 'ec-sri-invoice-signer';
-import cryptoShim from '../lib/cryptoShim';
+import cryptoShim from '../lib/cryptoShim.js';
 
 const forge: any = (forgeModule as any).default || forgeModule;
 
