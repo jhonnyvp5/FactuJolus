@@ -14,6 +14,10 @@ export interface EmitterConfig {
   obligadoContabilidad: boolean;
   contribuyenteEspecial?: string;
   agenteRetencion?: string;
+  // Res. NAC-DGERCGC26-00000027: RUC del proveedor del sistema de facturación (información adicional).
+  // Si se deja vacío se usa el RUC del emisor (sistema de desarrollo propio).
+  proveedorRuc?: string;
+  proveedorCampoNombre?: string; // Nombre del campoAdicional según la Ficha Técnica vigente
   regimen: RegimenTributario;
   ambiente: '1' | '2'; // '1' = Pruebas, '2' = Producción
   p12Nombre?: string;
