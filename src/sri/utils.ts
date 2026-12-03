@@ -8,6 +8,13 @@ export function formatSequential(num: number | string): string {
   return str.padStart(9, '0');
 }
 
+// Genera el código numérico de 8 dígitos de la clave de acceso (aleatorio, criptográficamente seguro)
+export function generarCodigoNumerico(): string {
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return String(buf[0] % 100000000).padStart(8, '0');
+}
+
 // Compute Modulo 11 Check Digit for SRI Clave de Acceso
 export function calculateModulo11(keyWithoutCheckDigit: string): number {
   let sum = 0;
@@ -52,7 +59,7 @@ export function generateClaveAcceso({
   establecimiento,
   puntoEmision,
   secuencial,
-  codigoNumerico = '12345678',
+  codigoNumerico = generarCodigoNumerico(),
   tipoEmision = '1'
 }: {
   fechaEmision: string; // YYYY-MM-DD
@@ -81,7 +88,7 @@ export function generateClaveAcceso({
     ambiente || '1',
     serie,
     secuencial.padStart(9, '0'),
-    codigoNumerico.padStart(8, '0'),
+    codigoNumerico.replace(/\D/g, '').padStart(8, '0').slice(-8),
     tipoEmision
   ].join('');
 
