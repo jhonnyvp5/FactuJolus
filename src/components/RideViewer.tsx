@@ -83,14 +83,81 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
     return <div className="flex items-end justify-center mb-1 overflow-hidden">{bars}</div>;
   };
 
-  const handlePrint = () => {
+  // Imprime / guarda en PDF SOLO el RIDE, en un iframe aislado, escalado para que entre completo en A4.
+  const handlePrint = async () => {
+    const box = window.document.getElementById('ride-document-box');
+    if (!box) return;
+
     const originalTitle = window.document.title;
     const formattedTitle = `FAC ${config.codEstablecimiento}-${config.codPuntoEmision}-${document.secuencial}`;
-    window.document.title = formattedTitle;
-    window.print();
-    setTimeout(() => {
+
+    // Copia del RIDE sin clases de modo oscuro (el PDF siempre sale en fondo blanco)
+    const clone = box.cloneNode(true) as HTMLElement;
+    [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('[class]'))].forEach(el => {
+      const cls = el.getAttribute('class') || '';
+      el.setAttribute('class', cls.split(/\s+/).filter(c => !c.startsWith('dark:')).join(' '));
+    });
+
+    // Ancho real del contenido (incluye columnas que hoy se salen por la derecha)
+    const anchoNatural = Math.max(box.scrollWidth, 780);
+    const anchoUtilA4 = 718; // 190 mm útiles (A4 con márgenes de 10 mm) a 96 dpi
+    const zoom = Math.min(1, anchoUtilA4 / anchoNatural);
+
+    const estilos = Array.from(window.document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map(n => n.outerHTML)
+      .join('\n');
+
+    const iframe = window.document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    window.document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      iframe.remove();
+      return;
+    }
+
+    doc.open();
+    doc.write(`<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>${formattedTitle}</title>
+${estilos}
+<style>
+  @page { size: A4 portrait; margin: 10mm; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  #ride-print-root { width: ${anchoNatural}px; zoom: ${zoom}; }
+  #ride-print-root #ride-document-box { overflow: visible !important; max-height: none !important; height: auto !important; padding: 0 !important; }
+  #ride-print-root .truncate { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  #ride-print-root table { width: 100% !important; }
+  #ride-print-root tr, #ride-print-root img { page-break-inside: avoid; break-inside: avoid; }
+</style>
+</head><body><div id="ride-print-root">${clone.outerHTML}</div></body></html>`);
+    doc.close();
+
+    // Esperar estilos, fuentes e imágenes (logo) antes de imprimir
+    await Promise.all([
+      ...Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).map(l =>
+        l.sheet ? Promise.resolve() : new Promise<void>(r => { l.onload = () => r(); l.onerror = () => r(); })
+      ),
+      ...Array.from(doc.images).map(img =>
+        img.complete ? Promise.resolve() : new Promise<void>(r => { img.onload = () => r(); img.onerror = () => r(); })
+      ),
+    ]);
+    try { await (doc as any).fonts?.ready; } catch {}
+    await new Promise(r => setTimeout(r, 250));
+
+    const limpiar = () => {
       window.document.title = originalTitle;
-    }, 1000);
+      iframe.remove();
+    };
+    win.addEventListener('afterprint', () => setTimeout(limpiar, 100));
+    setTimeout(() => { if (iframe.isConnected) limpiar(); }, 60000);
+
+    window.document.title = formattedTitle; // nombre sugerido del PDF
+    win.focus();
+    win.print();
   };
 
   const downloadXml = () => {
@@ -192,7 +259,7 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
   };
 
   const formatAuthDate = (dateStr: string | undefined): string => {
-    if (!dateStr) return '05/06/2026 21:21:07'; // Fallback to matching image date timestamp
+    if (!dateStr) return 'PENDIENTE DE AUTORIZACIÓN'; // Sin autorización del SRI no se muestra ninguna fecha
     try {
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) {
