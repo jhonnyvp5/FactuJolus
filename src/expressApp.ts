@@ -1,8 +1,8 @@
 import express from 'express';
-import { getCertificateInfo, signXmlDocument } from './sri/signer';
-import { enviarComprobanteSri, consultarAutorizacionSri, testSriWsUrl, setGlobalSriWsEndpoints } from './sri/soap';
-import { sendInvoiceEmail, testSmtpConnection } from './sri/emailService';
-import { generateInvoicePdfBuffer, generateRetentionPdfBuffer } from './sri/pdfGenerator';
+import { getCertificateInfo, signXmlDocument } from './sri/signer.js';
+import { enviarComprobanteSri, consultarAutorizacionSri, testSriWsUrl, setGlobalSriWsEndpoints } from './sri/soap.js';
+import { sendInvoiceEmail, testSmtpConnection } from './sri/emailService.js';
+import { generateInvoicePdfBuffer, generateRetentionPdfBuffer } from './sri/pdfGenerator.js';
 
 export const apiRouter = express.Router();
 
