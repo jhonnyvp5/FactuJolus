@@ -70,6 +70,7 @@ export default function HistoryList({
 
   // Loading states
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [consultandoId, setConsultandoId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [selectedDiagnosticDoc, setSelectedDiagnosticDoc] = useState<Invoice | CreditNote | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -192,6 +193,66 @@ export default function HistoryList({
   const totalNoAutorizadoAmount = noAutorizadoInvoices.reduce((sum, item) => sum + item.resumenImpuestos.total, 0);
 
   // PIPELINE DE COMUNICACIÓN CON EL SRI
+  // Consulta ÚNICAMENTE el estado de autorización en el SRI (no firma, no reenvía, no envía correo).
+  const handleConsultarEstado = async (doc: Invoice | CreditNote) => {
+    const isInvoice = 'formaPago' in doc;
+    const actualizar = (cambios: Partial<Invoice> & Partial<CreditNote>) => {
+      if (isInvoice) onUpdateInvoice(doc.id, cambios as Partial<Invoice>);
+      else onUpdateCreditNote(doc.id, cambios as Partial<CreditNote>);
+    };
+
+    if (!doc.claveAcceso || doc.claveAcceso.length !== 49) {
+      modalAlert.warning('Sin clave de acceso', 'Este comprobante no tiene una clave de acceso válida de 49 dígitos para consultar.');
+      return;
+    }
+
+    setConsultandoId(doc.id);
+    try {
+      const res = await apiAuthorizeSri(doc.claveAcceso, config.ambiente, config.isDemoMode);
+      if (res.status !== 'success' || !res.data) {
+        modalAlert.error('No se pudo consultar', res.message || 'El servidor no devolvió respuesta del SRI. El estado no se modificó.');
+        return;
+      }
+
+      const aut = res.data;
+      const tipoDoc = isInvoice ? 'Factura' : 'Nota de Crédito';
+
+      if (aut.estado === 'AUTORIZADO') {
+        actualizar({
+          estado: 'Autorizado',
+          fechaAutorizacion: aut.fechaAutorizacion,
+          numeroAutorizacion: aut.numeroAutorizacion,
+          mensajesSRI: aut.mensajes || []
+        });
+        modalAlert.success('Estado actualizado: AUTORIZADO', `${tipoDoc} #${doc.secuencial} está AUTORIZADA en el SRI.\nFecha de autorización: ${aut.fechaAutorizacion || '-'}`);
+        return;
+      }
+
+      if (aut.estado === 'PENDIENTE') {
+        // El SRI no tiene una autorización para esta clave: o aún la procesa, o nunca fue recibida.
+        actualizar({ mensajesSRI: aut.mensajes || [] });
+        modalAlert.warning(
+          'Sin autorización registrada en el SRI',
+          'El SRI no tiene una autorización para esta clave de acceso. Si fue enviada hace poco, vuelva a consultar en unos minutos. Si nunca fue recibida por el SRI, debe firmarse y enviarse de nuevo. El estado no se modificó.'
+        );
+        return;
+      }
+
+      if (aut.estado === 'ERROR_CONEXION') {
+        modalAlert.error('Sin conexión con el SRI', (aut.mensajes?.[0]?.informacionAdicional || aut.mensajes?.[0]?.mensaje || 'No se pudo conectar con el SRI.') + ' El estado no se modificó.');
+        return;
+      }
+
+      // NO AUTORIZADO u otro estado devuelto por el SRI
+      actualizar({ estado: 'No Autorizado', mensajesSRI: aut.mensajes || [] });
+      modalAlert.error('Estado actualizado: NO AUTORIZADO', 'El SRI reporta este comprobante como NO AUTORIZADO. Revise el motivo en "Ver detalle".');
+    } catch (err: any) {
+      modalAlert.error('Error al consultar', `${err.message || String(err)}. El estado no se modificó.`);
+    } finally {
+      setConsultandoId(null);
+    }
+  };
+
   const handleProcessDocument = async (doc: Invoice | CreditNote) => {
     const isInvoice = !('facturaModificadaSecuencial' in doc);
     setProcessingId(doc.id);
@@ -304,14 +365,14 @@ export default function HistoryList({
 
       const autorizacion = authResult.data;
 
-      // Aún en proceso o sin conexión: NO es un rechazo. Se mantiene 'Enviado' para usar "Re-Consultar".
+      // Aún en proceso o sin conexión: NO es un rechazo. Se mantiene 'Enviado' para usar "Consultar SRI".
       if (autorizacion.estado === 'PENDIENTE' || autorizacion.estado === 'ERROR_CONEXION') {
         if (isInvoice) {
           onUpdateInvoice(doc.id, { estado: 'Enviado', mensajesSRI: autorizacion.mensajes });
         } else {
           onUpdateCreditNote(doc.id, { estado: 'Enviado', mensajesSRI: autorizacion.mensajes });
         }
-        modalAlert.warning('Autorización en proceso', 'El SRI recibió el comprobante pero aún no lo autoriza. Use "Re-Consultar" en unos minutos.');
+        modalAlert.warning('Autorización en proceso', 'El SRI recibió el comprobante pero aún no lo autoriza. Use "Consultar SRI" en unos minutos.');
         return;
       }
 
@@ -1373,16 +1434,17 @@ export default function HistoryList({
                             </button>
                           )}
 
-                          {/* Re-Consultar SRI */}
-                          {doc.estado === 'Enviado' && (
+                          {/* Consultar estado en el SRI (solo consulta, no reenvía) */}
+                          {doc.estado !== 'Borrador' && (
                             <button
                               type="button"
-                              onClick={() => handleProcessDocument(doc)}
-                              disabled={isProcessing}
-                              className="p-1.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-semibold flex items-center gap-1.5 text-[11px] cursor-pointer transition shadow-xs"
+                              onClick={() => handleConsultarEstado(doc)}
+                              disabled={consultandoId === doc.id || isProcessing}
+                              className={`p-1.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-semibold flex items-center gap-1.5 text-[11px] cursor-pointer transition shadow-xs ${consultandoId === doc.id || isProcessing ? 'opacity-60 cursor-not-allowed' : ''}`}
+                              title="Consultar en el SRI el estado de autorización y actualizar el Estado SRI (no reenvía el comprobante)"
                             >
-                              <RefreshCw className={`w-3 h-3 ${isProcessing ? 'animate-spin' : ''}`} />
-                              Re-Consultar
+                              <RefreshCw className={`w-3 h-3 ${consultandoId === doc.id ? 'animate-spin' : ''}`} />
+                              {consultandoId === doc.id ? 'Consultando...' : 'Consultar SRI'}
                             </button>
                           )}
 

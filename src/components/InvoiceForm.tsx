@@ -703,8 +703,8 @@ export default function InvoiceForm({
         onAddInvoice(newInvoice);
         setCreatedInvoice(newInvoice);
         setIsProcessingSri(false);
-        setSriLogs(prev => [...prev, '⏳ RECIBIDA por el SRI, autorización aún en proceso. Use "Re-Consultar" en el Historial.']);
-        modalAlert.warning('Autorización en proceso', 'El SRI recibió la factura pero aún no la autoriza. Use "Re-Consultar" en el Historial en unos minutos.');
+        setSriLogs(prev => [...prev, '⏳ RECIBIDA por el SRI, autorización aún en proceso. Use "Consultar SRI" en el Historial.']);
+        modalAlert.warning('Autorización en proceso', 'El SRI recibió la factura pero aún no la autoriza. Use "Consultar SRI" en el Historial en unos minutos.');
       } else {
         newInvoice.estado = 'No Autorizado';
         newInvoice.mensajesSRI = autorizacion.mensajes;
