@@ -1,8 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Invoice, CreditNote, EmitterConfig } from '../types';
 import { construirInfoAdicional } from '../sri/utils';
 import { Printer, Download, X, CheckSquare, Palette, Check, FileText, History, Plus, ArrowLeftRight, Package, User, Settings, Info, CreditCard } from 'lucide-react';
 import { modalAlert } from '../context/ModalAlertContext';
+
+// Hoja A4 a 96 dpi: 210 mm ≈ 793 px. La vista previa y el PDF usan exactamente este ancho,
+// así el PDF sale igual a lo que se ve en pantalla.
+const ANCHO_PAGINA_PX = 793;
+const MARGEN_PAGINA_PX = 38; // ≈ 10 mm
+
+// Propiedades que cambian con las clases responsivas (sm:, md:, lg:...). En el PDF se fijan
+// con el valor que tienen en pantalla, porque al imprimir el navegador evalúa los breakpoints distinto.
+const PROPS_RESPONSIVAS = [
+  'display', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'order',
+  'grid-template-columns', 'grid-column-start', 'grid-column-end', 'gap', 'row-gap', 'column-gap',
+  'justify-content', 'justify-items', 'align-items', 'align-self', 'text-align',
+  'width', 'min-width', 'max-width',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'font-size', 'line-height',
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width'
+];
+const CLASE_RESPONSIVA = /(^|\s)(sm|md|lg|xl|2xl):/;
 
 interface RideViewerProps {
   document: Invoice | CreditNote;
@@ -11,6 +30,24 @@ interface RideViewerProps {
 }
 
 export default function RideViewer({ document, config, onClose }: RideViewerProps) {
+  // Escala de la vista previa para que la hoja A4 completa entre en el ancho de la ventana
+  const contenedorRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const [escala, setEscala] = useState(1);
+
+  useEffect(() => {
+    const el = contenedorRef.current;
+    if (!el) return;
+    const recalcular = () => {
+      const disponible = el.clientWidth - 32; // padding del contenedor
+      setEscala(Math.min(1, Math.max(0.3, disponible / ANCHO_PAGINA_PX)));
+    };
+    recalcular();
+    const ro = new ResizeObserver(recalcular);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const isInvoice = !('facturaModificadaSecuencial' in document);
   const docName = isInvoice ? 'FACTURA' : 'NOTA DE CRÉDITO';
 
@@ -84,7 +121,8 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
     return <div className="flex items-end justify-center mb-1 overflow-hidden">{bars}</div>;
   };
 
-  // Imprime / guarda en PDF SOLO el RIDE, en un iframe aislado, escalado para que entre completo en A4.
+  // Genera el PDF (A4) con el mismo diseño de la vista previa. Si el contenido no entra en una hoja,
+  // el navegador crea las hojas siguientes sin partir filas ni bloques.
   const handlePrint = async () => {
     const box = window.document.getElementById('ride-document-box');
     if (!box) return;
@@ -92,17 +130,28 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
     const originalTitle = window.document.title;
     const formattedTitle = `FAC ${config.codEstablecimiento}-${config.codPuntoEmision}-${document.secuencial}`;
 
-    // Copia del RIDE sin clases de modo oscuro (el PDF siempre sale en fondo blanco)
-    const clone = box.cloneNode(true) as HTMLElement;
-    [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('[class]'))].forEach(el => {
-      const cls = el.getAttribute('class') || '';
-      el.setAttribute('class', cls.split(/\s+/).filter(c => !c.startsWith('dark:')).join(' '));
-    });
+    // 1. Medir sin la escala de la vista previa
+    const zoomEl = zoomRef.current;
+    const zoomPrevio = zoomEl ? zoomEl.style.zoom : '';
+    if (zoomEl) zoomEl.style.zoom = '1';
 
-    // Ancho real del contenido (incluye columnas que hoy se salen por la derecha)
-    const anchoNatural = Math.max(box.scrollWidth, 780);
-    const anchoUtilA4 = 718; // 190 mm útiles (A4 con márgenes de 10 mm) a 96 dpi
-    const zoom = Math.min(1, anchoUtilA4 / anchoNatural);
+    // 2. Copia del RIDE: fija el diseño responsivo tal como se ve y quita el modo oscuro
+    const clone = box.cloneNode(true) as HTMLElement;
+    const originales = [box, ...Array.from(box.querySelectorAll('*'))];
+    const copias = [clone, ...Array.from(clone.querySelectorAll('*'))];
+    originales.forEach((orig, i) => {
+      const copia = copias[i] as HTMLElement;
+      const cls = orig.getAttribute('class') || '';
+      if (!copia || !cls) return;
+      if (CLASE_RESPONSIVA.test(cls) && copia.style) {
+        const cs = window.getComputedStyle(orig);
+        PROPS_RESPONSIVAS.forEach(prop => copia.style.setProperty(prop, cs.getPropertyValue(prop)));
+      }
+      copia.setAttribute('class', cls.split(/\s+/).filter(c => !c.startsWith('dark:')).join(' '));
+    });
+    clone.removeAttribute('style');
+
+    if (zoomEl) zoomEl.style.zoom = zoomPrevio;
 
     const estilos = Array.from(window.document.querySelectorAll('link[rel="stylesheet"], style'))
       .map(n => n.outerHTML)
@@ -110,7 +159,7 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
 
     const iframe = window.document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${ANCHO_PAGINA_PX}px;height:1123px;border:0;visibility:hidden;`;
     window.document.body.appendChild(iframe);
 
     const doc = iframe.contentDocument;
@@ -125,19 +174,22 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
 <html lang="es"><head><meta charset="utf-8"><title>${formattedTitle}</title>
 ${estilos}
 <style>
-  @page { size: A4 portrait; margin: 10mm; }
-  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+  @page { size: A4 portrait; margin: 10mm 0; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  #ride-print-root { width: ${anchoNatural}px; zoom: ${zoom}; }
-  #ride-print-root #ride-document-box { overflow: visible !important; max-height: none !important; height: auto !important; padding: 0 !important; }
-  #ride-print-root .truncate { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-  #ride-print-root table { width: 100% !important; }
-  #ride-print-root tr, #ride-print-root img { page-break-inside: avoid; break-inside: avoid; }
+  #ride-document-box {
+    width: ${ANCHO_PAGINA_PX}px !important; max-width: none !important; margin: 0 auto !important;
+    padding: 0 ${MARGEN_PAGINA_PX}px !important; box-shadow: none !important; border-radius: 0 !important;
+    overflow: visible !important; height: auto !important; max-height: none !important;
+  }
+  /* Salto de hoja: no partir bloques, filas ni imágenes */
+  #ride-document-box > * > *, #ride-document-box > :last-child, #ride-document-box tr, #ride-document-box img { break-inside: avoid; page-break-inside: avoid; }
+  #ride-document-box thead { display: table-header-group; }
 </style>
-</head><body><div id="ride-print-root">${clone.outerHTML}</div></body></html>`);
+</head><body>${clone.outerHTML}</body></html>`);
     doc.close();
 
-    // Esperar estilos, fuentes e imágenes (logo) antes de imprimir
+    // 3. Esperar estilos, fuentes e imágenes (logo) antes de imprimir
     await Promise.all([
       ...Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).map(l =>
         l.sheet ? Promise.resolve() : new Promise<void>(r => { l.onload = () => r(); l.onerror = () => r(); })
@@ -148,6 +200,17 @@ ${estilos}
     ]);
     try { await (doc as any).fonts?.ready; } catch {}
     await new Promise(r => setTimeout(r, 250));
+
+    // 4. Si el contenido se pasa por poco de una hoja (hasta 20 %), se reduce un poco para que quepa en una sola.
+    //    Si es más extenso, se deja a tamaño real y el navegador genera las hojas necesarias.
+    const altoUtilPx = ((297 - 20) / 25.4) * 96; // A4 menos márgenes de 10 mm arriba y abajo ≈ 1047 px
+    const cajaPdf = doc.getElementById('ride-document-box');
+    if (cajaPdf) {
+      const alto = cajaPdf.scrollHeight;
+      if (alto > altoUtilPx && alto <= altoUtilPx * 1.2) {
+        cajaPdf.style.zoom = String((altoUtilPx - 6) / alto);
+      }
+    }
 
     const limpiar = () => {
       window.document.title = originalTitle;
@@ -269,33 +332,18 @@ ${estilos}
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 flex items-center justify-center p-4 backdrop-blur-xs">
       
-      {/* Dynamic Printing setup stylesheet to handle exact graphics and colors adjustment */}
+      {/* Ajustes de la hoja RIDE (vista previa y PDF): todo debe caber en el ancho A4 */}
       <style>{`
-        @media print {
-          body {
-            background-image: none !important;
-            background: white !important;
-            color: black !important;
-          }
-          #ride-document-box {
-            padding: 0 !important;
-            margin: 0 !important;
-            background: white !important;
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          /* Ensure background gray colors are physically printed */
-          * {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-        }
+        #ride-document-box table { white-space: normal !important; }
+        #ride-document-box th, #ride-document-box td { padding-left: 8px !important; padding-right: 8px !important; }
+        #ride-document-box th { width: auto !important; }
+        #ride-document-box td, #ride-document-box th { max-width: none !important; }
+        #ride-document-box .truncate { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+        #ride-document-box .overflow-x-auto { overflow: visible !important; }
+        #ride-document-box * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       `}</style>
 
-      <div className="bg-white dark:bg-zinc-900 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden max-h-[95vh] flex flex-col print:fixed print:inset-0 print:max-h-none print:shadow-none print:rounded-none">
+      <div className="bg-white dark:bg-zinc-900 w-full max-w-5xl rounded-2xl shadow-2xl overflow-hidden h-[95vh] flex flex-col">
         
         {/* ACTIONS HEADER (HIDDEN IN PRINT) */}
         <div className="p-4 bg-gray-50 border-b border-gray-100 dark:bg-zinc-850 dark:border-zinc-800 flex justify-between items-center print:hidden">
@@ -377,9 +425,12 @@ ${estilos}
         </div>
 
         {/* PRINTABLE AREA */}
+        <div ref={contenedorRef} className="flex-1 min-h-0 overflow-auto bg-gray-200/70 dark:bg-zinc-950 p-4">
+        <div ref={zoomRef} style={{ zoom: escala, width: ANCHO_PAGINA_PX, margin: '0 auto' }}>
         <div 
           id="ride-document-box" 
-          className="p-8 overflow-y-auto space-y-6 text-gray-900 dark:text-zinc-100 print:overflow-visible print:p-0 print:text-black"
+          className="bg-white shadow-lg space-y-6 text-gray-900 dark:text-zinc-100"
+          style={{ width: ANCHO_PAGINA_PX, padding: MARGEN_PAGINA_PX, boxSizing: 'border-box' }}
         >
           {/******************************************************************
            * 1. TEMPLATE: OFICIAL SRI (CLÁSICO - EXACT MATCH TO IMAGE)
@@ -2075,6 +2126,8 @@ ${estilos}
             Este comprobante es un documento RIDE generado según principios de contingencia fuera de línea de la circular Nº SRI-2022-G. Conserve este documento como respaldo legal de su transacción. La validez de este documento RIDE puede ser consultada en el portal oficial del SRI en Línea mediante el nro de autorización o ingresando la clave de acceso de 49 dígitos.
           </div>
 
+        </div>
+        </div>
         </div>
 
         {/* BOTTOM QUICK FOOTER */}
