@@ -184,6 +184,8 @@ ${estilos}
   }
   /* Salto de hoja: no partir bloques, filas ni imágenes */
   #ride-document-box > * > *, #ride-document-box > :last-child, #ride-document-box tr, #ride-document-box img { break-inside: avoid; page-break-inside: avoid; }
+  /* La tabla de detalle SÍ puede partirse: empieza en la primera hoja y continúa en la siguiente */
+  #ride-document-box > * > *:has(table), #ride-document-box > *:has(table), #ride-document-box table, #ride-document-box tbody { break-inside: auto !important; page-break-inside: auto !important; }
   #ride-document-box thead { display: table-header-group; }
 </style>
 </head><body>${clone.outerHTML}</body></html>`);
