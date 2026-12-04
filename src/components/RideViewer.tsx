@@ -3,6 +3,8 @@ import { Invoice, CreditNote, EmitterConfig } from '../types';
 import { construirInfoAdicional } from '../sri/utils';
 import { Printer, Download, X, CheckSquare, Palette, Check, FileText, History, Plus, ArrowLeftRight, Package, User, Settings, Info, CreditCard } from 'lucide-react';
 import { modalAlert } from '../context/ModalAlertContext';
+import { toCanvas } from 'html-to-image';
+import { jsPDF } from 'jspdf';
 
 // Hoja A4 a 96 dpi: 210 mm ≈ 793 px. La vista previa y el PDF usan exactamente este ancho,
 // así el PDF sale igual a lo que se ve en pantalla.
@@ -121,21 +123,20 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
     return <div className="flex items-end justify-center mb-1 overflow-hidden">{bars}</div>;
   };
 
-  // Genera el PDF (A4) con el mismo diseño de la vista previa. Si el contenido no entra en una hoja,
-  // el navegador crea las hojas siguientes sin partir filas ni bloques.
-  const handlePrint = async () => {
+  // Nombre del archivo: "FAC 001-001-000000060" (o "NC ..." para notas de crédito)
+  const nombreArchivo = `${isInvoice ? 'FAC' : 'NC'} ${config.codEstablecimiento}-${config.codPuntoEmision}-${document.secuencial}`;
+  const [generandoPdf, setGenerandoPdf] = useState(false);
+
+  // Copia del RIDE tal como se ve en pantalla: fija el diseño responsivo y quita el modo oscuro
+  const prepararCopiaRide = (): HTMLElement | null => {
     const box = window.document.getElementById('ride-document-box');
-    if (!box) return;
+    if (!box) return null;
 
-    const originalTitle = window.document.title;
-    const formattedTitle = `FAC ${config.codEstablecimiento}-${config.codPuntoEmision}-${document.secuencial}`;
-
-    // 1. Medir sin la escala de la vista previa
+    // Medir sin la escala de la vista previa
     const zoomEl = zoomRef.current;
     const zoomPrevio = zoomEl ? zoomEl.style.zoom : '';
     if (zoomEl) zoomEl.style.zoom = '1';
 
-    // 2. Copia del RIDE: fija el diseño responsivo tal como se ve y quita el modo oscuro
     const clone = box.cloneNode(true) as HTMLElement;
     const originales = [box, ...Array.from(box.querySelectorAll('*'))];
     const copias = [clone, ...Array.from(clone.querySelectorAll('*'))];
@@ -152,6 +153,139 @@ export default function RideViewer({ document, config, onClose }: RideViewerProp
     clone.removeAttribute('style');
 
     if (zoomEl) zoomEl.style.zoom = zoomPrevio;
+    return clone;
+  };
+
+  // DESCARGAR PDF: genera el archivo A4 directamente (sin cuadro de impresión) con el nombre "FAC 001-001-000000060.pdf".
+  // Una sola hoja si el contenido entra (se reduce hasta 20 % si hace falta); si no, la tabla continúa en las hojas siguientes
+  // repitiendo su encabezado, sin partir filas ni bloques.
+  const handleDescargarPdf = async () => {
+    if (generandoPdf) return;
+    const copia = prepararCopiaRide();
+    if (!copia) return;
+    setGenerandoPdf(true);
+
+    const host = window.document.createElement('div');
+    host.setAttribute('aria-hidden', 'true');
+    host.style.cssText = `position:fixed;left:-20000px;top:0;width:${ANCHO_PAGINA_PX}px;background:#fff;pointer-events:none;`;
+    copia.style.cssText = `width:${ANCHO_PAGINA_PX}px;padding:0 ${MARGEN_PAGINA_PX}px;box-sizing:border-box;background:#fff;box-shadow:none;border-radius:0;`;
+    host.appendChild(copia);
+    window.document.body.appendChild(host);
+
+    try {
+      // Esperar logo y fuentes
+      await Promise.all(Array.from(copia.querySelectorAll('img')).map(img =>
+        img.complete ? Promise.resolve() : new Promise<void>(r => { img.onload = () => r(); img.onerror = () => r(); })
+      ));
+      try { await (window.document as any).fonts?.ready; } catch {}
+
+      const anchoCaja = copia.offsetWidth;
+      const altoTotal = copia.offsetHeight;
+      const anchoContenido = anchoCaja - 2 * MARGEN_PAGINA_PX;
+      const top0 = copia.getBoundingClientRect().top;
+      const rel = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top - top0, bottom: r.bottom - top0, width: r.width };
+      };
+
+      // Puntos seguros de corte: final de cada bloque de ancho completo y final de cada fila de tablas anchas
+      const cortes: number[] = [];
+      Array.from(copia.children).forEach(seccion => {
+        cortes.push(rel(seccion).bottom);
+        Array.from(seccion.children).forEach(bloque => {
+          const r = rel(bloque);
+          if (r.width >= anchoContenido * 0.8) cortes.push(r.bottom);
+        });
+      });
+      const tablas = Array.from(copia.querySelectorAll('table'))
+        .filter(t => rel(t).width >= anchoContenido * 0.8)
+        .map(t => {
+          const thead = t.querySelector('thead');
+          Array.from(t.querySelectorAll('tbody tr')).forEach(tr => cortes.push(rel(tr).bottom));
+          const rt = rel(t);
+          const rh = thead ? rel(thead) : null;
+          return { top: rt.top, bottom: rt.bottom, headTop: rh?.top ?? 0, headBottom: rh?.bottom ?? 0, conEncabezado: !!rh };
+        });
+
+      // Alto útil de una hoja A4 (márgenes de 10 mm arriba y abajo), en px de la página
+      const altoPagina = (277 / 210) * anchoCaja;
+      type Hoja = { ini: number; fin: number; encabezado: { top: number; bottom: number } | null };
+      const hojas: Hoja[] = [];
+      const unaSola = altoTotal <= altoPagina * 1.2;
+
+      if (unaSola) {
+        hojas.push({ ini: 0, fin: altoTotal, encabezado: null });
+      } else {
+        let ini = 0;
+        let guard = 0;
+        while (ini < altoTotal - 1 && guard++ < 200) {
+          const tabla = tablas.find(t => t.conEncabezado && ini > t.headBottom + 0.5 && ini < t.bottom - 0.5);
+          const encabezado = tabla ? { top: tabla.headTop, bottom: tabla.headBottom } : null;
+          const disponible = altoPagina - (encabezado ? encabezado.bottom - encabezado.top : 0);
+          const limite = ini + disponible;
+          if (limite >= altoTotal) {
+            hojas.push({ ini, fin: altoTotal, encabezado });
+            break;
+          }
+          const candidatos = cortes.filter(c => c > ini + disponible * 0.25 && c <= limite);
+          const fin = candidatos.length ? Math.max(...candidatos) : limite;
+          hojas.push({ ini, fin, encabezado });
+          ini = fin;
+        }
+      }
+
+      // Captura en alta resolución
+      const escalaCaptura = 2;
+      const canvas = await toCanvas(copia, {
+        pixelRatio: escalaCaptura,
+        backgroundColor: '#ffffff',
+        width: anchoCaja,
+        height: altoTotal,
+        cacheBust: true,
+      });
+      const k = canvas.width / anchoCaja;
+
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      const mmPorPx = 210 / anchoCaja;
+      const factorUnaSola = unaSola && altoTotal > altoPagina ? altoPagina / altoTotal : 1;
+
+      hojas.forEach((hoja, i) => {
+        const altoEnc = hoja.encabezado ? hoja.encabezado.bottom - hoja.encabezado.top : 0;
+        const altoCont = hoja.fin - hoja.ini;
+        const pc = window.document.createElement('canvas');
+        pc.width = canvas.width;
+        pc.height = Math.max(1, Math.round((altoEnc + altoCont) * k));
+        const ctx = pc.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, pc.width, pc.height);
+        if (hoja.encabezado) {
+          ctx.drawImage(canvas, 0, hoja.encabezado.top * k, canvas.width, altoEnc * k, 0, 0, canvas.width, altoEnc * k);
+        }
+        ctx.drawImage(canvas, 0, hoja.ini * k, canvas.width, altoCont * k, 0, altoEnc * k, canvas.width, altoCont * k);
+
+        if (i > 0) pdf.addPage('a4', 'portrait');
+        const anchoMm = 210 * factorUnaSola;
+        const altoMm = (altoEnc + altoCont) * mmPorPx * factorUnaSola;
+        pdf.addImage(pc.toDataURL('image/jpeg', 0.95), 'JPEG', (210 - anchoMm) / 2, 10, anchoMm, altoMm);
+      });
+
+      pdf.save(`${nombreArchivo}.pdf`);
+    } catch (err: any) {
+      console.error('Error generando PDF:', err);
+      modalAlert.error('No se pudo generar el PDF', `${err?.message || String(err)}. Use "Imprimir Factura" y elija "Guardar como PDF".`);
+    } finally {
+      host.remove();
+      setGenerandoPdf(false);
+    }
+  };
+
+  // IMPRIMIR: abre el cuadro de impresión del navegador con el mismo diseño A4.
+  const handlePrint = async () => {
+    const clone = prepararCopiaRide();
+    if (!clone) return;
+
+    const originalTitle = window.document.title;
+    const formattedTitle = nombreArchivo;
 
     const estilos = Array.from(window.document.querySelectorAll('link[rel="stylesheet"], style'))
       .map(n => n.outerHTML)
@@ -359,15 +493,17 @@ ${estilos}
           <div className="flex gap-2">
             <button
               onClick={handlePrint}
-              className="px-3.5 py-1.5 bg-indigo-650 hover:bg-indigo-750 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Imprimir Factura
             </button>
             <button
-              onClick={handlePrint}
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer"
+              onClick={handleDescargarPdf}
+              disabled={generandoPdf}
+              title={`Descargar ${nombreArchivo}.pdf`}
+              className={`px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer ${generandoPdf ? 'opacity-60 cursor-wait' : ''}`}
             >
-              <Download className="w-3.5 h-3.5" /> Descargar PDF
+              <Download className="w-3.5 h-3.5" /> {generandoPdf ? 'Generando...' : 'Descargar PDF'}
             </button>
             <button
               onClick={downloadXml}
